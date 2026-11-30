@@ -50,6 +50,10 @@ SharedStorage:
   - MountDir: {{ new_raid_mount_dir }}
     StorageType: Ebs
     Name: manage-raid
+{% if new_raid_mount_dir_permissions %}
+    MountDirPermissions:
+      Permissions: {{ new_raid_mount_dir_permissions }}
+{% endif %}
     EbsSettings:
       VolumeType: io1
       Size: 15
@@ -76,6 +80,10 @@ SharedStorage:
   - MountDir: {{ existing_ebs_mount_dir }}
     Name: existing_ebs
     StorageType: Ebs
+{% if existing_ebs_mount_dir_permissions %}
+    MountDirPermissions:
+      Permissions: {{ existing_ebs_mount_dir_permissions }}
+{% endif %}
     EbsSettings:
       VolumeType: gp2
       VolumeId: {{ volume_id }}
@@ -125,6 +133,10 @@ SharedStorage:
 {% if fsx_lustre_set_mount_dir_permissions is defined and fsx_lustre_set_mount_dir_permissions is not none %}
     MountDirPermissions:
       SetPermissions: {{ fsx_lustre_set_mount_dir_permissions }}
+{% endif %}
+{% if fsx_lustre_mount_dir_permissions %}
+    MountDirPermissions:
+      Permissions: {{ fsx_lustre_mount_dir_permissions }}
 {% endif %}
     FsxLustreSettings:
       FileSystemId: {{ existing_fsx_lustre_fs_id }}

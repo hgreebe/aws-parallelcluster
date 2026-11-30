@@ -1512,6 +1512,78 @@ def test_dynamic_file_systems_update(  # noqa: C901
             run_sudo=mount_dir in restricted_mount_dirs,
         )
 
+    # Update the cluster to change only the permissions of storage mounted by the previous updates: the head node
+    # changes the modes without mounting the storage again, and the compute nodes are kept.
+    logging.info("Updating the cluster to change only the permissions of the mounted storage")
+    compute_nodes_before_update = cluster.get_cluster_instance_ids(node_type="Compute")
+    update_cluster_config = pcluster_config_reader(
+        config_file="pcluster.config.update.yaml",
+        output_file="pcluster.config.update_mount_dir_permissions.yaml",
+        volume_id=existing_ebs_volume_id,
+        existing_ebs_mount_dir=existing_ebs_mount_dir,
+        existing_efs_mount_dir=existing_efs_mount_dir,
+        fsx_lustre_mount_dir=existing_fsx_lustre_mount_dir,
+        fsx_ontap_mount_dir=existing_fsx_ontap_mount_dir,
+        fsx_open_zfs_mount_dir=existing_fsx_open_zfs_mount_dir,
+        file_cache_mount_dir=existing_file_cache_mount_dir,
+        existing_efs_id=existing_efs_id,
+        existing_fsx_lustre_fs_id=existing_fsx_lustre_fs_id,
+        fsx_ontap_volume_id=existing_fsx_ontap_volume_id,
+        fsx_open_zfs_volume_id=existing_fsx_open_zfs_volume_id,
+        existing_file_cache_id=existing_file_cache_id,
+        bucket_name=bucket_name,
+        new_ebs_mount_dir=new_ebs_mount_dir,
+        new_ebs_deletion_policy="Retain",
+        new_raid_mount_dir=new_raid_mount_dir,
+        new_raid_deletion_policy="Retain",
+        new_lustre_mount_dir=new_lustre_mount_dir,
+        new_lustre_deletion_policy="Retain",
+        new_efs_mount_dir=new_efs_mount_dir,
+        new_efs_deletion_policy="Retain",
+        new_efs_set_mount_dir_permissions=False,
+        # Set a mode on storage that had the default mode (1777)
+        new_raid_mount_dir_permissions="755",
+        existing_ebs_mount_dir_permissions="775",
+        fsx_lustre_mount_dir_permissions="755",
+        # MountDirPermissions removed from new_ebs (755) and existing_efs (775): back to the default mode
+        queue_update_strategy="DRAIN",
+        login_nodes_count=0,
+        login_nodes_pools_count=login_nodes_pools_count,
+        static_compute_min_count=static_compute_min_count,
+        static_compute_max_count=static_compute_max_count,
+        queue_count=queue_count,
+        head_node_instance_type=head_node_instance_type,
+    )
+    cluster.update(update_cluster_config)
+
+    _test_mount_dir_permissions(
+        remote_command_executor,
+        {
+            new_raid_mount_dir: "755",
+            existing_ebs_mount_dir: "775",
+            existing_fsx_lustre_mount_dir: "755",
+            new_ebs_mount_dir: "1777",
+            existing_efs_mount_dir: "1777",
+            # SetPermissions: false, unchanged
+            new_efs_mount_dir: "755",
+        },
+    )
+    mount_dirs_with_new_permissions = remove_none_items(
+        [
+            new_raid_mount_dir,
+            existing_ebs_mount_dir,
+            existing_fsx_lustre_mount_dir,
+            new_ebs_mount_dir,
+            existing_efs_mount_dir,
+        ]
+    )
+    assert_no_msg_in_logs(
+        remote_command_executor,
+        ["/var/log/chef-client.log"],
+        [f"umount -fl {mount_dir}" for mount_dir in mount_dirs_with_new_permissions],
+    )
+    assert_that(cluster.get_cluster_instance_ids(node_type="Compute")).is_equal_to(compute_nodes_before_update)
+
     # update cluster to remove ebs, raid, efs and fsx with compute fleet stop
     logging.info("Updating the cluster to remove all the shared storage (managed storage will be retained)")
     cluster.stop()
