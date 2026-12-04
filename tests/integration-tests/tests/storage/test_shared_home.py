@@ -72,8 +72,13 @@ def test_shared_home(
     # The first cluster sets the permissions of /home at creation, the second one keeps the default mode of /home.
     # FSx for OpenZFS does not allow changing the permissions of the root directory, so it keeps the default.
     mount_dir_permissions = "711" if storage_type != "FsxOpenZfs" else None
-    for permissions, expected_mode in [(mount_dir_permissions, mount_dir_permissions), (None, "755")]:
+    for output_file, permissions, expected_mode in [
+        ("pcluster.config.mount_dir_permissions.yaml", mount_dir_permissions, mount_dir_permissions),
+        ("pcluster.config.default_mount_dir_permissions.yaml", None, "755"),
+    ]:
+        # Render each configuration to its own file: without output_file the template itself is overwritten
         cluster_config = pcluster_config_reader(
+            output_file=output_file,
             mount_dir=mount_dir,
             storage_type=storage_type,
             volume_id=volume_id,
